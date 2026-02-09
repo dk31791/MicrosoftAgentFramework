@@ -1,0 +1,149 @@
+:root {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #1b1b1b;
+  background-color: #f4f6fb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px 24px 64px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+
+header h1 {
+  font-size: 28px;
+  margin: 0 0 6px;
+}
+
+header p {
+  margin: 0;
+  color: #4f5d75;
+}
+
+button {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+button.primary {
+  background: #3558f2;
+  color: white;
+}
+
+button.ghost {
+  background: white;
+  border: 1px solid #ccd1db;
+}
+
+.grid {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.card {
+  background: white;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 12px 24px rgba(25, 30, 45, 0.06);
+}
+
+.card h2 {
+  margin-top: 0;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: #eef1f7;
+  color: #4f5d75;
+}
+
+.badge.active {
+  background: #e1f6ed;
+  color: #1a6b3c;
+}
+
+.badge.warning {
+  background: #fff0da;
+  color: #9a5b00;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.list li {
+  padding: 10px 0;
+  border-bottom: 1px solid #eef1f7;
+}
+
+.log {
+  max-height: 240px;
+  overflow: auto;
+  font-size: 13px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 18, 30, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 10;
+}
+
+.modal {
+  background: white;
+  border-radius: 16px;
+  max-width: 520px;
+  width: 100%;
+  padding: 24px;
+}
+
+.modal h3 {
+  margin-top: 0;
+}
+
+.footer-note {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #6a7285;
+}
+
+.timer {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.question {
+  padding: 14px 0;
+  border-bottom: 1px dashed #ccd1db;
+}
