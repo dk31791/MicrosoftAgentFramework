@@ -34,6 +34,8 @@ export default function App() {
   const heartbeatRef = useRef(null);
   const timerRef = useRef(null);
   const endpointRef = useRef(import.meta.env.VITE_PROCTORING_ENDPOINT || '');
+  const cameraStreamRef = useRef(null);
+  const screenStreamRef = useRef(null);
 
   const logEvent = useCallback((type, payload = {}) => {
     const event = {
@@ -105,12 +107,23 @@ export default function App() {
 
   const requestCameraAndMic = useCallback(async () => {
     try {
+      if (cameraStreamRef.current) {
+        setMediaState((prev) => ({ ...prev, camera: 'active', microphone: 'active' }));
+        return;
+      }
       setMediaState((prev) => ({ ...prev, camera: 'pending', microphone: 'pending' }));
       const stream = await navigator.mediaDevices.getUserMedia({
         video: true,
         audio: true
       });
-      stream.getTracks().forEach((track) => track.stop());
+      stream.getTracks().forEach((track) => {
+        track.addEventListener('ended', () => {
+          setMediaState((prev) => ({ ...prev, camera: 'stopped', microphone: 'stopped' }));
+          addWarning('Camera or microphone stopped during the assessment.');
+          logEvent('device.stopped', { target: 'camera+microphone' });
+        });
+      });
+      cameraStreamRef.current = stream;
       setMediaState((prev) => ({ ...prev, camera: 'active', microphone: 'active' }));
       logEvent('permissions.granted', { target: 'camera+microphone' });
     } catch (error) {
@@ -125,6 +138,10 @@ export default function App() {
 
   const requestScreenShare = useCallback(async () => {
     try {
+      if (screenStreamRef.current) {
+        setMediaState((prev) => ({ ...prev, screen: 'active' }));
+        return;
+      }
       setMediaState((prev) => ({ ...prev, screen: 'pending' }));
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: true,
@@ -136,7 +153,7 @@ export default function App() {
         addWarning('Screen sharing stopped. Resume to continue the assessment.');
         logEvent('screen.stopped');
       });
-      stream.getTracks().forEach((t) => t.stop());
+      screenStreamRef.current = stream;
       setMediaState((prev) => ({ ...prev, screen: 'active' }));
       logEvent('permissions.granted', { target: 'screen' });
     } catch (error) {
@@ -146,18 +163,64 @@ export default function App() {
     }
   }, [addWarning, logEvent]);
 
-  const startAssessment = useCallback(() => {
+  const startAssessment = useCallback(async () => {
+    if (!hasConsent) {
+      addWarning('Consent is required before starting the assessment.');
+      logEvent('assessment.blocked', { reason: 'consent_required' });
+      return;
+    }
+    if (mediaState.camera !== 'active' || mediaState.microphone !== 'active') {
+      await requestCameraAndMic();
+    }
+    if (mediaState.screen !== 'active') {
+      await requestScreenShare();
+    }
+    const cameraReady = Boolean(cameraStreamRef.current);
+    const screenReady = Boolean(screenStreamRef.current);
+    if (!cameraReady || !screenReady) {
+      addWarning('All proctoring checks must pass before starting.');
+      logEvent('assessment.blocked', { reason: 'checks_incomplete' });
+      return;
+    }
+    try {
+      await document.documentElement.requestFullscreen();
+      logEvent('fullscreen.entered');
+    } catch (error) {
+      addWarning('Unable to enter full screen mode. Please allow full screen.');
+      logEvent('fullscreen.failed', { message: error?.message });
+    }
     setIsAssessmentActive(true);
     logEvent('assessment.started');
     startHeartbeat();
     startTimer();
-  }, [logEvent, startHeartbeat, startTimer]);
+  }, [
+    addWarning,
+    hasConsent,
+    logEvent,
+    mediaState,
+    requestCameraAndMic,
+    requestScreenShare,
+    startHeartbeat,
+    startTimer
+  ]);
 
   const stopAssessment = useCallback(() => {
     setIsAssessmentActive(false);
     logEvent('assessment.ended');
     stopHeartbeat();
     stopTimer();
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => undefined);
+    }
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((track) => track.stop());
+      screenStreamRef.current = null;
+    }
+    setMediaState({ camera: 'idle', microphone: 'idle', screen: 'idle' });
   }, [logEvent, stopHeartbeat, stopTimer]);
 
   const consentAndStart = useCallback(async () => {
@@ -194,6 +257,42 @@ export default function App() {
       window.removeEventListener('focus', handleFocus);
     };
   }, [addWarning, logEvent]);
+
+  useEffect(() => {
+    if (!isAssessmentActive) {
+      return undefined;
+    }
+
+    const blockEvent = (event, type) => {
+      event.preventDefault();
+      logEvent(`security.blocked.${type}`);
+      addWarning(`Blocked ${type} during the assessment.`);
+    };
+
+    const handleContextMenu = (event) => blockEvent(event, 'contextmenu');
+    const handleCopy = (event) => blockEvent(event, 'copy');
+    const handlePaste = (event) => blockEvent(event, 'paste');
+    const handleCut = (event) => blockEvent(event, 'cut');
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && document.fullscreenElement) {
+        blockEvent(event, 'escape');
+      }
+    };
+
+    document.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('copy', handleCopy);
+    document.addEventListener('paste', handlePaste);
+    document.addEventListener('cut', handleCut);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('copy', handleCopy);
+      document.removeEventListener('paste', handlePaste);
+      document.removeEventListener('cut', handleCut);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [addWarning, isAssessmentActive, logEvent]);
 
   useEffect(() => {
     if (remainingSeconds === 0 && isAssessmentActive) {
